@@ -11,7 +11,7 @@
    LAYOUT: barra preta fixa, filtros, mapa à esquerda e lista à direita; empilha no celular */
 :root{color-scheme:light dark;--bg:light-dark(#f5f3ee,#121212);--ink:light-dark(#151515,#f2f0ea);--card:light-dark(#fff,#1c1c1c);--line:light-dark(#e0dcd2,#2f2f2f);--muted:light-dark(#5d5a54,#a9a59c);--acc:#ff5a1f;--acc2:light-dark(#1f4fd8,#7ea4ff);--land:light-dark(#ebe7dd,#1a1c20);--grid:light-dark(#dcd7cb,#24272c);--water:light-dark(#9fc4e4,#26445f);--park:light-dark(#d3e2c4,#22301f);--ok:light-dark(#11713a,#5fd28f);--no:light-dark(#b42318,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0 0 .3em;text-wrap:balance}h2{font-size:30px;font-weight:800}h3{font-size:19px}
 .top{position:sticky;top:0;z-index:20;background:#151515;color:#f5f3ee;border-bottom:3px solid var(--acc);display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px max(4vw,16px)}
@@ -65,6 +65,8 @@ input,select,textarea{font:16px Archivo,sans-serif;min-height:44px;border:1px so
 #fMsg{display:flex;gap:8px}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#151515;color:#f5f3ee;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}#toast.on{opacity:1}
 .demo{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 30px;font-size:13px;color:var(--muted)}.empty{color:var(--muted);padding:20px 0}
 @media(max-width:860px){.split,.chatwrap{grid-template-columns:minmax(0,1fr);height:auto}.split .mapbox{height:56vh}.chatwrap #cpane{min-height:420px}.who{width:100%}}
+nav button{white-space:nowrap}
+@media(max-width:860px){nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto}.who{order:2}}
 @media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}h2{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
