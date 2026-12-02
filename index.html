@@ -3,6 +3,7 @@
 <title>Community — encontre parceiros</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
 /* VOICE: energético e direto, como um quadro de avisos de clube esportivo
    IDEA: o mapa da cidade é o quadro de avisos — cada pin é um convite
@@ -53,7 +54,12 @@ input,select,textarea{font:16px Archivo,sans-serif;min-height:44px;border:1px so
 .x{position:absolute;right:10px;top:8px;background:none;border:0;font-size:28px;color:var(--ink);cursor:pointer;width:44px;height:44px}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0}.facts dt{color:var(--muted);font-size:14px}.facts dd{margin:0;font-weight:600}
 .prof{display:flex;gap:12px;align-items:flex-start;padding:10px 0}.prof p{margin:.3em 0 0}
-.av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--acc);color:#151515;display:grid;place-items:center;font-weight:800;font-size:19px}
+.av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--acc);color:#151515;display:grid;place-items:center;font-weight:800;font-size:19px;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}.av.xs{width:28px;height:28px;font-size:14px}
+.av.big{width:96px;height:96px;font-size:14px;font-weight:600;background:var(--bg);color:var(--muted);border:2px dashed var(--line)}.av.big:has(img){border:0}
+.photo{display:flex;gap:16px;align-items:center}input[type=file]{min-height:auto;padding:8px}
+#editP{display:inline-flex;gap:8px;align-items:center;padding:0 14px 0 6px}#clist button{display:flex;gap:10px;align-items:center}
+.mapbox .maplibregl-ctrl-attrib{font-size:11px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.actions textarea{flex-basis:100%}
 .req{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--acc);font-style:italic}
 .stack{display:grid;gap:12px;max-width:820px}
@@ -88,7 +94,7 @@ nav button{white-space:nowrap}
   <div class="split"><div class="mapbox" id="map"></div><div class="list" id="list"></div></div>
  </section>
  <section id="v-propor" class="view" hidden>
-  <h2>Propor atividade</h2><p class="muted">Clique no mapa para marcar o local. Os outros veem só uma área de ~200 m.</p>
+  <h2>Propor atividade</h2><p class="muted">Clique no mapa para marcar o local e arraste o marcador para ajustar. Os outros veem só uma área de ~200 m.</p>
   <form id="fProp" class="grid2">
    <div><label for="aType">Atividade</label><select id="aType" required></select></div>
    <div><label for="aTitle">Título</label><input id="aTitle" required maxlength="80" placeholder="Ex.: Futebol 7x7 de quinta"></div>
@@ -110,6 +116,7 @@ nav button{white-space:nowrap}
  <button type="button" class="x" data-close aria-label="Fechar">×</button>
  <h2 id="pTitle">Crie seu perfil</h2><p class="muted">Quem propõe uma atividade vê isso antes de aceitar você.</p>
  <div class="grid2">
+  <div class="full photo"><div class="av big" id="pPrev"></div><div><label for="pPhoto">Foto de perfil</label><input type="file" id="pPhoto" accept="image/*"><p class="muted">Opcional. Cortada em quadrado e reduzida para 256 px. <button type="button" class="link" id="pRm" hidden>Remover foto</button></p></div></div>
   <div class="full"><label for="pName">Nome</label><input id="pName" required maxlength="40"></div>
   <div><label for="pGender">Gênero</label><select id="pGender"></select></div>
   <div><label for="pAge">Idade</label><input id="pAge" type="number" min="16" max="99" required></div>
@@ -121,10 +128,9 @@ nav button{white-space:nowrap}
  </div></form></div>
 <div class="modal" id="mAct" hidden><div class="card" id="actBody"></div></div>
 <div id="toast" role="status"></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
 <script>
 {
-// ===== Configuração: cole aqui sua chave da Google Maps JavaScript API (no GitHub Pages). Sem chave, usa o mapa interno.
-const CFG={GMAPS_KEY:''};
 const TYPES=['Futebol','Corrida','Padel','Tênis','Badminton','Vôlei','Basquete','Escalada','Ciclismo','Natação','Trilha','Yoga','Outro'];
 const LEVELS=['Iniciante','Intermediário','Avançado'],FREQ=['Ocasional','1x por semana','2–3x por semana','4x+ por semana'],GEN=['Mulher','Homem','Não-binário','Prefiro não dizer'];
 const STL={pending:'Aguardando resposta',accepted:'Aceito',rejected:'Recusado'},KEY='community.v1';
@@ -189,15 +195,45 @@ function svgMap(el,o){
  svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.2:1/1.2,e)},{passive:false});
  const zb=el.querySelectorAll('.zb button');zb[0].onclick=()=>zoom(1/1.4);zb[1].onclick=()=>zoom(1.4);
  const ro=new ResizeObserver(draw);ro.observe(el);
- return{set(p){pins=p;draw()},pick(l){pk=l;draw()},select(id){sl=id;draw()},focus(la,ln){[st.cx,st.cy]=P(la,ln);draw()}}}
-function gMap(el,o){const g=google.maps,m=new g.Map(el,{center:{lat:57.703,lng:11.965},zoom:13,mapTypeControl:false,streetViewControl:false});let sh=[],pk=null,pins=[],sl=null;
- if(o.onPick)m.addListener('click',e=>o.onPick({lat:e.latLng.lat(),lng:e.latLng.lng()}));
- const draw=()=>{sh.forEach(s=>s.setMap(null));sh=pins.map(p=>{const c=p.own?'#1f4fd8':'#ff5a1f',x=new g.Circle({map:m,center:{lat:p.lat,lng:p.lng},radius:200,fillColor:c,fillOpacity:p.id===sl?.4:.2,strokeColor:c,strokeWeight:p.id===sl?3:1.5});x.addListener('click',()=>o.onPin&&o.onPin(p.id));return x})};
- return{set(p){pins=p;draw()},pick(l){pk&&pk.setMap(null);pk=l&&new g.Marker({map:m,position:l})},select(id){sl=id;draw()},focus(la,ln){m.panTo({lat:la,lng:ln})}}}
-const makeMap=(el,o)=>window.google?.maps?.Map?gMap(el,o):svgMap(el,o);
-const loadGoogle=()=>new Promise(res=>{if(!CFG.GMAPS_KEY)return res();window.__gm=res;const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(CFG.GMAPS_KEY)+'&callback=__gm';s.onerror=res;document.head.appendChild(s);setTimeout(res,6000)});
+ return{set(p){pins=p;draw()},pick(l){pk=l;draw()},select(id){sl=id;draw()},focus(la,ln){[st.cx,st.cy]=P(la,ln);draw()},resize:draw}}
+// Mapa 3D (MapLibre + OpenFreeMap, sem chave), como no simulador de negócios. Se falhar, usa o mapa interno (svgMap).
+const STYLE='https://tiles.openfreemap.org/styles/liberty';
+const RASTER={version:8,sources:{osm:{type:'raster',tileSize:256,tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],attribution:'© OpenStreetMap'}},layers:[{id:'osm',type:'raster',source:'osm'}]};
+const ring=(lat,lng,r=200)=>{const p=[],kx=111320*Math.cos(lat*Math.PI/180);for(let i=0;i<=48;i++){const a=i/48*2*Math.PI;p.push([lng+r*Math.cos(a)/kx,lat+r*Math.sin(a)/KY])}return p};
+const fc=f=>({type:'FeatureCollection',features:f}),COL=['case',['get','own'],'#1f4fd8','#ff5a1f'];
+function mlMap(el,o,fail){
+ const m=new maplibregl.Map({container:el,style:STYLE,center:[11.9668,57.7035],zoom:o.onPick?14:13.4,pitch:o.onPick?30:55,bearing:-20,attributionControl:{compact:true}});
+ m.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-right');
+ el.insertAdjacentHTML('beforeend','<span class="legend">Pins com imprecisão de ~200 m</span>');
+ let ready=false,fb=false,pins=[],sl=null,pk=null,mk=null;
+ const data=()=>({pins:fc(pins.map(p=>({type:'Feature',properties:{id:p.id,own:!!p.own,on:p.id===sl},geometry:{type:'Polygon',coordinates:[ring(p.lat,p.lng)]}}))),
+  dots:fc(pins.map(p=>({type:'Feature',properties:{id:p.id,own:!!p.own},geometry:{type:'Point',coordinates:[p.lng,p.lat]}}))),
+  pick:fc(pk?[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[ring(pk.lat,pk.lng)]}}]:[])});
+ const sync=()=>{if(!ready)return;const d=data();for(const k in d)m.getSource(k).setData(d[k])};
+ m.on('error',e=>{console.warn('Mapa:',e.error||e);if(ready)return;if(!fb){fb=true;m.setStyle(RASTER)}else fail()});
+ m.on('load',()=>{
+  if(m.getSource('openmaptiles')&&!m.getLayer('building-3d'))m.addLayer({id:'bldg3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:13,
+   paint:{'fill-extrusion-color':'#d8d4cb','fill-extrusion-height':['coalesce',['get','render_height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.85}});
+  const d=data();for(const k in d)m.addSource(k,{type:'geojson',data:d[k]});
+  m.addLayer({id:'pin-fill',type:'fill',source:'pins',paint:{'fill-color':COL,'fill-opacity':['case',['get','on'],.4,.2]}});
+  m.addLayer({id:'pin-line',type:'line',source:'pins',paint:{'line-color':COL,'line-width':['case',['get','on'],3,1.5]}});
+  m.addLayer({id:'pin-dot',type:'circle',source:'dots',paint:{'circle-radius':5,'circle-color':COL,'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+  m.addLayer({id:'pick-line',type:'line',source:'pick',paint:{'line-color':'#1f4fd8','line-width':2,'line-dasharray':[2,1]}});
+  if(o.onPin)for(const L of['pin-fill','pin-dot']){m.on('click',L,e=>o.onPin(e.features[0].properties.id));m.on('mouseenter',L,()=>m.getCanvas().style.cursor='pointer');m.on('mouseleave',L,()=>m.getCanvas().style.cursor='')}
+  ready=true;sync()});
+ if(o.onPick)m.on('click',e=>o.onPick({lat:e.lngLat.lat,lng:e.lngLat.lng}));
+ return{ok:()=>ready,remove:()=>m.remove(),resize:()=>m.resize(),set(p){pins=p;sync()},select(id){sl=id;sync()},focus(la,ln){m.easeTo({center:[ln,la],zoom:15})},
+  pick(l){pk=l;if(l){if(!mk){mk=new maplibregl.Marker({draggable:true,color:'#1f4fd8'}).setLngLat([l.lng,l.lat]).addTo(m);mk.on('dragend',()=>{const p=mk.getLngLat();o.onPick({lat:p.lat,lng:p.lng})})}else mk.setLngLat([l.lng,l.lat])}else if(mk){mk.remove();mk=null}sync()}}}
+function makeMap(el,o){
+ if(typeof maplibregl==='undefined')return svgMap(el,o);
+ const st={pins:[],pk:null,sl:null};let cur,ml,swapped=false;
+ const swap=()=>{if(swapped)return;swapped=true;try{ml.remove()}catch(e){}el.innerHTML='';el.className='mapbox'+(el.classList.contains('small')?' small':'');cur=svgMap(el,o);cur.set(st.pins);cur.pick(st.pk);cur.select(st.sl)};
+ try{cur=ml=mlMap(el,o,()=>setTimeout(swap))}catch(e){return svgMap(el,o)}
+ setTimeout(()=>{if(!ml.ok())swap()},8000);
+ return{set(p){st.pins=p;cur.set(p)},pick(l){st.pk=l;cur.pick(l)},select(id){st.sl=id;cur.select(id)},focus(a,b){cur.focus(a,b)},resize(){cur.resize&&cur.resize()}}}
 // ===== Telas
-const prof=u=>u?`<div class="prof"><div class="av">${esc((u.name||'?')[0])}</div><div><b>${esc(u.name)}</b> <span class="muted">${esc(u.gender)} · ${esc(u.age)} anos</span><div class="chips">${u.acts.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><span class="muted">${esc(u.freq)} · ${esc(u.level)}</span>${u.bio?`<p>${esc(u.bio)}</p>`:''}</div></div>`:'';
+const avatar=u=>u?.photo&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u.photo)?`<img src="${u.photo}" alt="">`:esc((u?.name||'?')[0]);
+const prof=u=>u?`<div class="prof"><div class="av">${avatar(u)}</div><div><b>${esc(u.name)}</b> <span class="muted">${esc(u.gender)} · ${esc(u.age)} anos</span><div class="chips">${u.acts.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><span class="muted">${esc(u.freq)} · ${esc(u.level)}</span>${u.bio?`<p>${esc(u.bio)}</p>`:''}</div></div>`:'';
 function visible(){const now=Date.now(),today=new Date().toDateString();return S.acts.filter(a=>{const t=new Date(a.when).getTime();
  return t>now-36e5&&(!F.type||a.type===F.type)&&(!F.level||a.level===F.level)&&(F.when!=='hoje'||new Date(a.when).toDateString()===today)&&(F.when!=='7d'||t<now+7*864e5)
   &&(!F.tod||(!(a.hideTime&&!insider(a))&&tod(a.when)===F.tod))&&(!F.open||left(a)>0)}).sort((a,b)=>a.when.localeCompare(b.when))}
@@ -219,18 +255,20 @@ function renderSent(){const rs=S.reqs.filter(r=>r.user===S.viewer&&actOf(r.act))
  $('#sent').innerHTML=rs.length?rs.map(r=>{const a=actOf(r.act);return `<article class="card"><div class="row"><span class="tag">${esc(a.type)}</span><span class="st ${r.status}">${STL[r.status]}</span></div><h3>${esc(a.title)}</h3><p class="meta">${esc(whenTxt(a))}<br>${esc(placeTxt(a))}</p><div class="actions">${r.status==='accepted'?`<button class="btn" data-chat="${esc(r.id)}">Abrir chat</button>`:r.status==='pending'?`<button class="btn ghost" data-cancel="${esc(r.id)}">Cancelar solicitação</button>`:''}</div></article>`}).join(''):'<p class="empty">Você ainda não pediu para participar de nada.</p><div><button class="btn" data-v="explorar">Explorar atividades</button></div>'}
 const chats=()=>S.reqs.filter(r=>r.status==='accepted'&&actOf(r.act)&&(r.user===S.viewer||actOf(r.act).owner===S.viewer));
 function renderChats(){const cs=chats();if(!cs.some(r=>r.id===cur))cur=cs[0]?.id||null;const other=r=>S.users[r.user===S.viewer?actOf(r.act).owner:r.user];
- $('#clist').innerHTML=cs.length?cs.map(r=>`<button class="card" data-open="${esc(r.id)}" aria-current="${r.id===cur}"><b>${esc(other(r)?.name)}</b><br><span class="muted">${esc(actOf(r.act).title)}</span></button>`).join(''):'<p class="empty">Chats abrem quando uma solicitação é aceita.</p>';
+ $('#clist').innerHTML=cs.length?cs.map(r=>`<button class="card" data-open="${esc(r.id)}" aria-current="${r.id===cur}"><span class="av">${avatar(other(r))}</span><span><b>${esc(other(r)?.name)}</b><br><span class="muted">${esc(actOf(r.act).title)}</span></span></button>`).join(''):'<p class="empty">Chats abrem quando uma solicitação é aceita.</p>';
  const r=cs.find(c=>c.id===cur);if(!r){$('#cpane').innerHTML='<p class="empty">Nenhuma conversa aberta.</p>';return}
- const ms=S.msgs[r.id]||[];$('#cpane').innerHTML=`<h3>${esc(other(r)?.name)}</h3><p class="meta">${esc(actOf(r.act).title)} · ${esc(whenTxt(actOf(r.act)))} · ${esc(placeTxt(actOf(r.act)))}</p><div class="msgs" id="msgs">${ms.map(m=>m.from==='sys'?`<p class="sys">${esc(m.text)}</p>`:`<div class="bub${m.from===S.viewer?' me':''}">${esc(m.text)}<small>${esc(S.users[m.from]?.name)} · ${esc(fmtTime(m.ts))}</small></div>`).join('')}</div><form id="fMsg"><input id="mIn" aria-label="Mensagem" placeholder="Escreva uma mensagem" maxlength="500" autocomplete="off"><button class="btn">Enviar</button></form>`;
+ const ms=S.msgs[r.id]||[];$('#cpane').innerHTML=`<div class="row" style="justify-content:flex-start"><span class="av">${avatar(other(r))}</span><h3 style="margin:0">${esc(other(r)?.name)}</h3></div><p class="meta">${esc(actOf(r.act).title)} · ${esc(whenTxt(actOf(r.act)))} · ${esc(placeTxt(actOf(r.act)))}</p><div class="msgs" id="msgs">${ms.map(m=>m.from==='sys'?`<p class="sys">${esc(m.text)}</p>`:`<div class="bub${m.from===S.viewer?' me':''}">${esc(m.text)}<small>${esc(S.users[m.from]?.name)} · ${esc(fmtTime(m.ts))}</small></div>`).join('')}</div><form id="fMsg"><input id="mIn" aria-label="Mensagem" placeholder="Escreva uma mensagem" maxlength="500" autocomplete="off"><button class="btn">Enviar</button></form>`;
  const box=$('#msgs');box.scrollTop=box.scrollHeight}
 function renderAll(){const us=Object.values(S.users).sort((a,b)=>(b.id===S.me)-(a.id===S.me));
- $('#who').innerHTML=us.map(u=>`<option value="${esc(u.id)}"${u.id===S.viewer?' selected':''}>${u.id===S.me?'Você: ':''}${esc(u.name)}</option>`).join('');
+ $('#who').innerHTML=(S.viewer?'':'<option>—</option>')+us.map(u=>`<option value="${esc(u.id)}"${u.id===S.viewer?' selected':''}>${u.id===S.me?'Você: ':''}${esc(u.name)}</option>`).join('');
+ $('#editP').innerHTML=`<span class="av xs">${avatar(S.users[S.viewer])}</span>Perfil`;
  const pend=S.reqs.filter(r=>r.status==='pending'&&actOf(r.act)?.owner===S.viewer).length;$('#bMine').textContent=pend||'';$('#bChat').textContent=chats().length||'';
  renderExplore();renderMine();renderSent();renderChats()}
-function show(v){document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));closeModals();if(v==='chats')renderChats()}
+function show(v){document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));closeModals();if(v==='chats')renderChats();requestAnimationFrame(()=>{map&&map.resize();pmap&&pmap.resize()})}
 function closeModals(){$('#mAct').hidden=true;if(S.me)$('#mProfile').hidden=true}
 function openProfile(){const u=S.users[S.viewer]||{acts:[]};$('#pTitle').textContent=S.me?'Editar perfil':'Crie seu perfil';
  $('#pName').value=u.name||'';$('#pGender').value=u.gender||GEN[0];$('#pAge').value=u.age||'';$('#pFreq').value=u.freq||FREQ[1];$('#pLevel').value=u.level||LEVELS[0];$('#pBio').value=u.bio||'';
+ photo=u.photo||null;$('#pPhoto').value='';setPrev();
  document.querySelectorAll('#pActs input').forEach(i=>i.checked=u.acts.includes(i.value));document.querySelector('#fProfile .x').hidden=!S.me;$('#mProfile').hidden=false}
 // ===== Eventos
 $('#fType').innerHTML=opts(TYPES,'Todas as atividades');$('#fLevel').innerHTML=opts(LEVELS,'Qualquer nível');$('#aType').innerHTML=opts(TYPES);$('#aLevel').innerHTML=opts(LEVELS);
@@ -241,8 +279,16 @@ const pad=n=>String(n).padStart(2,'0'),tm=new Date(Date.now()+864e5);$('#aWhen')
 $('#fOpen').onchange=e=>{F.open=e.target.checked;renderExplore()};
 $('#who').onchange=e=>{S.viewer=e.target.value;cur=null;sel=null;save();renderAll();toast('Agora você está vendo como '+S.users[S.viewer].name)};
 $('#editP').onclick=openProfile;
+// Foto de perfil: corta no centro em quadrado, reduz para 256 px e guarda como JPEG
+let photo=null;
+function setPrev(){$('#pPrev').innerHTML=photo?`<img src="${photo}" alt="Prévia da foto">`:'Foto';$('#pRm').hidden=!photo}
+$('#pPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;if(!f.type.startsWith('image/'))return toast('Escolha um arquivo de imagem');
+ const url=URL.createObjectURL(f),img=new Image();
+ img.onload=()=>{const s=256,k=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=s;c.getContext('2d').drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,s,s);photo=c.toDataURL('image/jpeg',.85);URL.revokeObjectURL(url);setPrev()};
+ img.onerror=()=>{URL.revokeObjectURL(url);toast('Não consegui ler essa imagem (tente JPG ou PNG)')};img.src=url};
+$('#pRm').onclick=()=>{photo=null;$('#pPhoto').value='';setPrev()};
 $('#fProfile').onsubmit=e=>{e.preventDefault();const acts=[...document.querySelectorAll('#pActs input:checked')].map(i=>i.value);if(!acts.length)return toast('Escolha ao menos uma atividade');
- const data={name:$('#pName').value.trim(),gender:$('#pGender').value,age:+$('#pAge').value,acts,freq:$('#pFreq').value,level:$('#pLevel').value,bio:$('#pBio').value.trim()};
+ const data={name:$('#pName').value.trim(),gender:$('#pGender').value,age:+$('#pAge').value,acts,freq:$('#pFreq').value,level:$('#pLevel').value,bio:$('#pBio').value.trim(),photo};
  if(!S.me){S.users.me={id:'me',...data};S.me=S.viewer='me'}else Object.assign(S.users[S.viewer],data);save();$('#mProfile').hidden=true;renderAll();toast('Perfil salvo')};
 $('#fProp').onsubmit=e=>{e.preventDefault();if(!pickLL)return toast('Marque o local no mapa');
  S.acts.push({id:uid(),owner:S.viewer,type:$('#aType').value,title:$('#aTitle').value.trim(),desc:$('#aDesc').value.trim(),place:$('#aPlace').value.trim(),lat:pickLL.lat,lng:pickLL.lng,hidePlace:$('#aHideP').checked,when:new Date($('#aWhen').value).toISOString(),hideTime:$('#aHideT').checked,level:$('#aLevel').value,slots:Math.max(1,+$('#aSlots').value||1),price:Math.max(0,+$('#aPrice').value||0)});
@@ -260,7 +306,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-act
  if(ds.chat){cur=ds.chat;show('chats')}if(ds.open){cur=ds.open;renderChats()}
  if(ds.del){if(!ds.armed){ds.armed=1;t.textContent='Confirmar exclusão';return}S.acts=S.acts.filter(a=>a.id!==ds.del);S.reqs=S.reqs.filter(r=>r.act!==ds.del);save();renderAll()}
  if('reset' in ds){if(!ds.armed){ds.armed=1;t.textContent='Clique de novo para apagar tudo';return}S=seed();save();location.reload()}});
-loadGoogle().then(()=>{map=makeMap($('#map'),{onPin:openAct});pmap=makeMap($('#pickMap'),{onPick:l=>{pickLL=l;pmap.pick(l);$('#pickTxt').textContent=`Local marcado: ${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`}});renderAll()});
-show('explorar');if(!S.me)openProfile();else renderAll();
+// Testa se os mapas da OpenFreeMap respondem (no GitHub Pages sim; em ambientes que bloqueiam, cai no mapa interno)
+const probe=typeof maplibregl==='undefined'?Promise.resolve(false):Promise.race([fetch(STYLE).then(r=>r.ok,()=>false),new Promise(r=>setTimeout(()=>r(false),5000))]);
+probe.then(ok=>{const mk=(el,o)=>ok?makeMap(el,o):svgMap(el,o);
+ map=mk($('#map'),{onPin:openAct});pmap=mk($('#pickMap'),{onPick:l=>{pickLL=l;pmap.pick(l);$('#pickTxt').textContent=`Local marcado: ${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}`}});renderExplore()});
+show('explorar');renderAll();if(!S.me)openProfile();
 }
 </script></body></html>
